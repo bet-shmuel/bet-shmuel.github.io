@@ -6,12 +6,93 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#1e3a5f">
 <meta name="apple-mobile-web-app-title" content="בית שמואל">
-<style>html,body{margin:0;height:100%;background:#1e3a5f}iframe{border:0;width:100%;height:100%;display:block}</style>
+<style>
+html,body{margin:0;height:100%;background:#1e3a5f;font-family:"Open Sans",Arial,sans-serif}
+iframe{border:0;width:100%;height:100%;display:block}
+#gate{display:none;height:100%;box-sizing:border-box;padding:40px 24px;color:#fff;text-align:center;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#gate img{width:84px;height:84px;border-radius:20px}
+#gate h1{margin:6px 0 0;font-size:24px}
+#gate p{margin:0;opacity:.85;font-size:15px;line-height:1.6;max-width:320px}
+#gate p.err{color:#ffb4a8;font-weight:700;opacity:1}
+#gate button{border:0;border-radius:999px;background:#d4a62a;color:#1e3a5f;font:inherit;font-weight:700;font-size:17px;padding:14px 28px;cursor:pointer}
+#gate button:active{filter:brightness(1.15)}
+#gbtn{min-height:44px}
+</style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head><body>
-<iframe id="app" allow="clipboard-write"></iframe>
+<div id="gate"><img src="icon.png" alt=""><h1>בית שמואל</h1><p id="msg"></p><div id="act"></div></div>
+<iframe id="app" allow="clipboard-write" style="display:none"></iframe>
 <script>
-// the personal code comes after # so it is never sent to this page's server
-var t=(location.hash||'').replace(/^#t=/,'');
-document.getElementById('app').src='https://script.google.com/macros/s/AKfycbyljUZ9AuMk7XzfaCKCMcfyo9dXDn7Z659egeSpITmW4aDOkDUinGCtb-0Xpk5Qme8FUg/exec'+(t?'?t='+encodeURIComponent(t):'');
+// הקוד האישי מגיע אחרי # ולכן לא נשלח לשרת של הדף הזה
+var EXEC='https://script.google.com/macros/s/AKfycbyljUZ9AuMk7XzfaCKCMcfyo9dXDn7Z659egeSpITmW4aDOkDUinGCtb-0Xpk5Qme8FUg/exec';
+var CID='160561493256-1m01bdc3v4d66del0s4qnso24b2gpcb5.apps.googleusercontent.com';
+var T=(location.hash||'').replace(/^#t=/,'').replace(/[^A-Za-z0-9]/g,'');
+var K={need:'bsn_'+T,key:'bsk_'+T,cred:'bsc_'+T,ok:'bso_'+T};
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}}
+function ss(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch(e){}}
+var gate=document.getElementById('gate'),msg=document.getElementById('msg'),act=document.getElementById('act');
+function show(text,err,html){gate.style.display='flex';document.getElementById('app').style.display='none';msg.className=err?'err':'';msg.textContent=text;act.innerHTML=html||''}
+function openApp(){
+  var f=document.getElementById('app'),key=ls(K.key);
+  gate.style.display='none';f.style.display='block';
+  f.src=EXEC+(T?'?t='+encodeURIComponent(T)+(key?'&d='+encodeURIComponent(key):''):'');
+}
+function post(o){
+  return fetch(EXEC,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)}).then(function(r){return r.json()});
+}
+// טביעת אצבע / קוד הטלפון – הטלפון עצמו בודק
+function b64(u){return btoa(String.fromCharCode.apply(null,new Uint8Array(u))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function unb64(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+function rnd(n){var a=new Uint8Array(n);crypto.getRandomValues(a);return a}
+function canBio(){return !!(window.PublicKeyCredential&&navigator.credentials&&window.isSecureContext)}
+function makeCred(){
+  if(!canBio())return Promise.resolve();
+  return navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'בית שמואל'},user:{id:rnd(16),name:'בית שמואל',displayName:'בית שמואל'},
+    pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+    authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000}})
+    .then(function(c){if(c)ls(K.cred,b64(c.rawId))}).catch(function(){});
+}
+function unlock(){
+  var id=ls(K.cred);
+  if(!id||!canBio()){ss(K.ok,'1');return openApp()}
+  navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:unb64(id)}],userVerification:'required',timeout:60000}})
+    .then(function(){ss(K.ok,'1');openApp()})
+    .catch(function(){show('נדרש אימות בטביעת אצבע או בקוד הטלפון.',false,'<button onclick="unlock()">פתיחה בטביעת אצבע</button>')});
+}
+// מכשיר חדש: התחברות עם חשבון גוגל
+function gLogin(err){
+  show(err||'מכשיר חדש – יש להתחבר עם חשבון גוגל מורשה.',!!err,'<div id="gbtn"></div>');
+  (function wait(){
+    if(!window.google||!google.accounts||!google.accounts.id)return setTimeout(wait,200);
+    google.accounts.id.initialize({client_id:CID,callback:onGoogle,auto_select:false,cancel_on_tap_outside:true});
+    google.accounts.id.renderButton(document.getElementById('gbtn'),{theme:'filled_blue',size:'large',shape:'pill',text:'signin_with',locale:'he'});
+  })();
+}
+function onGoogle(r){
+  show('בודק…');
+  post({a:'gauth',t:T,idt:r.credential,ua:navigator.userAgent}).then(function(o){
+    if(!o.ok)return gLogin(o.err==='email'?'החשבון '+(o.email||'')+' לא מורשה לקישור הזה.':'ההתחברות נכשלה. נסה שוב.');
+    ls(K.key,o.key);ss(K.ok,'1');
+    makeCred().then(openApp);
+  }).catch(function(){gLogin('אין חיבור. נסה שוב.')});
+}
+// האפליקציה מודיעה שהמכשיר לא מאושר (למשל אחרי איפוס) – מתחברים מחדש
+window.addEventListener('message',function(e){if(e.data&&e.data.bs==='needauth'){ls(K.key,null);ls(K.cred,null);ls(K.need,'1');gLogin()}});
+function start(){
+  if(!T)return openApp();                         // בלי קישור – האפליקציה מציגה הודעה
+  var need=ls(K.need);
+  if(need==='0')return openApp();                 // מתפלל רגיל – בלי נעילה
+  if(need==='1'){
+    if(!ls(K.key))return gLogin();
+    if(ss(K.ok))return openApp();                 // כבר נפתח בלשונית הזאת – בלי לבקש שוב
+    return unlock();
+  }
+  show('טוען…');
+  post({a:'need',t:T}).then(function(o){
+    if(!o.ok){ls(K.need,null);return openApp()}
+    ls(K.need,o.need?'1':'0');start();
+  }).catch(function(){openApp()});
+}
+start();
 </script>
 </body></html>
