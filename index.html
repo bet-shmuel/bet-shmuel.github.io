@@ -35,7 +35,7 @@ function show(text,err,html){gate.style.display='flex';document.getElementById('
 function openApp(){
   var f=document.getElementById('app'),key=ls(K.key);
   gate.style.display='none';f.style.display='block';
-  f.src=EXEC+(T?'?t='+encodeURIComponent(T)+(key?'&d='+encodeURIComponent(key):''):'');
+  f.src=EXEC+(T?'?t='+encodeURIComponent(T)+(key?'&d='+encodeURIComponent(key):'')+(location.search==='?me'?'&me=1':''):'');
 }
 function post(o){
   return fetch(EXEC,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)}).then(function(r){return r.json()});
